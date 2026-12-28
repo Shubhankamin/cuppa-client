@@ -256,3 +256,14 @@ refund policy.
   refresh now outlives its page (`keepalive`), and the next page waits up to 2 s for one that was cut off
   (`src/lib/auth/browser-platform.ts`). A network slower than that can still lose the session, so the
   backend change is still worth making.
+
+## 12. Phase 6: QR redemption
+
+**Done 2026-12-28.** `/redeem`, following section 4. The state machine is
+`src/components/redemption/use-redemption.ts`; `qrcode.react` draws the code (no dependencies, loaded only here).
+
+- The QR holds the token alone, which is what `cuppa-admin` reads.
+- The token exists only in the "showing" state, so any other state drops it. Next.js keeps hidden pages alive,
+  so leaving resets the state instead of relying on unmounting.
+- Tested live: issuing, replacing and cancelling. A scan by café staff is tested with a fake API; the live
+  version runs when `E2E_LIVE_PASSWORD` is set (README).

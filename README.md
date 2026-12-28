@@ -44,6 +44,9 @@ npm run build
 E2E_LIVE_API_LOG=/path/to/api.log npm run test:e2e -- live
 ```
 
+One test has café staff scan a real code. It also needs `E2E_LIVE_PASSWORD`, the password of the demo accounts
+(`DEMO_PASSWORD` in the backend), and is skipped without it.
+
 The log is where the backend writes emails in development, including confirmation and reset links.
 
 ## Branches

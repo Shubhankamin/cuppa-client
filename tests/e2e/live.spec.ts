@@ -134,6 +134,20 @@ test("a membership from purchase onwards", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Your membership is active" })).toBeVisible();
   await expect(page.getByText("4 credits", { exact: true })).toBeVisible();
 
+  // A real code, replaced by a second screen, then cancelled.
+  await page.goto("/redeem");
+  await page.getByRole("button", { name: "Show my code" }).click();
+  await expect(page.getByRole("img", { name: "Your QR code" })).toBeVisible();
+  const other = await page.context().newPage();
+  await other.goto("/redeem");
+  await other.getByRole("button", { name: "Show my code" }).click();
+  await expect(other.getByRole("img", { name: "Your QR code" })).toBeVisible();
+  await page.bringToFront();
+  await expect(page.getByRole("heading", { name: "This code was replaced" })).toBeVisible();
+  await other.getByRole("button", { name: "Cancel this code" }).click();
+  await expect(other.getByRole("button", { name: "Show my code" })).toBeVisible();
+  await other.close();
+
   // The next one waits, without a refund guarantee.
   await page.goto("/plans");
   await page.getByRole("link", { name: "Choose Monthly" }).click();
@@ -156,4 +170,32 @@ test("leaving a page while its session refreshes does not log the customer out",
   }
   await page.goto("/home");
   await expect(home(page)).toBeVisible();
+});
+
+test("a code scanned by a real barista", async ({ page, playwright }) => {
+  const password = process.env.E2E_LIVE_PASSWORD;
+  test.skip(!password, "set E2E_LIVE_PASSWORD to the demo accounts' password");
+  await newCustomer(page);
+  await buy(page, "Starter", "Pay successfully");
+  await expect(page.getByRole("heading", { name: "Your membership is active" })).toBeVisible();
+
+  await page.goto("/redeem");
+  const issued = page.waitForResponse((r) => r.url().endsWith("/redemptions/tokens") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Show my code" }).click();
+  const { data: code } = await (await issued).json();
+
+  const api = await playwright.request.newContext({ baseURL: "http://localhost:4000/api/v1/" });
+  const login = await api.post("auth/login", {
+    data: { email: "owner.kaapilane@example.test", password, client: "web" },
+  });
+  const { data: staff } = await login.json();
+  const { data: cafe } = await (await api.get("merchants/cafes/kaapi-lane")).json();
+  const drink = cafe.menu.find((item: { creditCost: number }) => item.creditCost === 1);
+  const scan = await api.post("redemptions/redeem", {
+    headers: { Authorization: `Bearer ${staff.accessToken}` },
+    data: { token: code.token, beverageId: drink.id, branchId: cafe.branches[0].id },
+  });
+  expect(scan.ok()).toBe(true);
+  await expect(page.getByRole("heading", { name: `Enjoy your ${drink.name}` })).toBeVisible();
+  await expect(page.getByText("1 credit used, 3 left")).toBeVisible();
 });

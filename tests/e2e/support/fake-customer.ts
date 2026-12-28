@@ -7,6 +7,7 @@ import type {
   Plan,
   Purchase,
   Redemption,
+  RedemptionTokenStatus,
 } from "../../../src/types/api";
 
 export interface FakeRequest {
@@ -111,6 +112,9 @@ export class FakeCustomer {
   notifications: AppNotification[] = [];
   /** What the provider says next; the real mock gateway cannot answer "pending". */
   nextOutcome: "pending" | null = null;
+  /** Every QR code issued, newest last. */
+  readonly tokens: { id: string; secret: string; status: RedemptionTokenStatus["status"] }[] = [];
+  tokenTtlSeconds = 60;
   readonly #orders = new Map<string, Purchase>();
   readonly #results = new Map<string, "success" | "failure">();
 
@@ -137,6 +141,13 @@ export class FakeCustomer {
           this.notifications.filter((item) => query.get("unread") !== "true" || !item.readAt),
           query,
         );
+      case "POST /redemptions/tokens":
+        return this.#issueToken();
+      case "DELETE /redemptions/tokens/active": {
+        const live = this.tokens.filter((item) => item.status === "ACTIVE");
+        for (const token of live) token.status = "REVOKED";
+        return { data: { cancelled: live.length } };
+      }
       case "POST /memberships/purchase":
         return this.#purchase(headers["idempotency-key"]);
       case "POST /payments/mock/checkout": {
@@ -148,7 +159,48 @@ export class FakeCustomer {
       case "POST /payments/verify":
         return this.#verify(String(body?.orderId), String(body?.paymentId));
     }
+    const token = method === "GET" && this.tokens.find((item) => path === `/redemptions/tokens/${item.id}`);
+    if (token) return { data: this.#tokenStatus(token) };
     return null;
+  }
+
+  /** A barista scans the newest code. */
+  scan() {
+    const token = this.tokens.at(-1);
+    if (token?.status !== "ACTIVE" || !this.active?.credit) throw new Error("no code to scan");
+    token.status = "CONSUMED";
+    this.active.credit.remainingCredits -= 1;
+    this.redemptions.unshift(redemption(0));
+  }
+
+  #issueToken(): FakeAnswer {
+    if (!this.active?.credit) return { status: 422, refuse: { code: "MEMBERSHIP_INACTIVE" } };
+    for (const token of this.tokens) if (token.status === "ACTIVE") token.status = "REVOKED";
+    const n = this.tokens.length + 1;
+    this.tokens.push({ id: `token-${n}`, secret: `secret-token-${n}`, status: "ACTIVE" });
+    return {
+      status: 201,
+      data: {
+        id: `token-${n}`,
+        token: `secret-token-${n}`,
+        expiresAt: new Date(Date.now() + this.tokenTtlSeconds * 1000).toISOString(),
+        ttlSeconds: this.tokenTtlSeconds,
+        remainingCredits: this.active.credit.remainingCredits,
+        redemptionsToday: 0,
+        maxPerDay: 2,
+      },
+    };
+  }
+
+  #tokenStatus({ id, status }: { id: string; status: RedemptionTokenStatus["status"] }): RedemptionTokenStatus {
+    const used = redemption(0);
+    return {
+      id,
+      status,
+      expiresAt: new Date().toISOString(),
+      consumedAt: status === "CONSUMED" ? used.redeemedAt : null,
+      redemption: status === "CONSUMED" ? used : null,
+    };
   }
 
   /** The provider's webhook decides a pending payment. */
