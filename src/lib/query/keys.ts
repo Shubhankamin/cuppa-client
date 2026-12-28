@@ -10,6 +10,7 @@ export const queryKeys = {
     all: ["cafes"],
     list: (filters: { search?: string; locality?: string } & Page) => ["cafes", "list", filters],
   },
+  plans: ["plans"],
   account: { all: ["account"] },
   memberships: {
     all: ["memberships"],
