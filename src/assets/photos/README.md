@@ -15,3 +15,6 @@ downloaded on 2026-12-28 from `https://images.unsplash.com/photo-<id>`:
 | `beans.jpg` | `1447933601403-0c6688de566e` |
 
 These show coffee in general. Never use one as the picture of a particular café.
+
+`src/app/opengraph-image.jpg` is a 1200 × 630 crop of `cheers.jpg`, shown when a link to the site is shared.
+Replace it too, with its description in `src/app/opengraph-image.alt.txt`.
