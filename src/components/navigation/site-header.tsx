@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { publicNav } from "@/config/navigation";
+import { HeaderActions } from "./header-actions";
 import { MobileMenu } from "./mobile-menu";
 import { Wordmark } from "./wordmark";
 
@@ -21,12 +21,7 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" className="hidden md:inline-flex">
-            <Link href="/login">Log in</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/register">Join Cuppa</Link>
-          </Button>
+          <HeaderActions />
           <MobileMenu />
         </div>
       </div>
