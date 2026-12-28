@@ -49,6 +49,15 @@ One test has café staff scan a real code. It also needs `E2E_LIVE_PASSWORD`, th
 
 The log is where the backend writes emails in development, including confirmation and reset links.
 
+## Deploying
+
+- Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SITE_URL` **when building**: they are built into the pages, the
+  sitemap and the content security policy. Without them the build points to `localhost`.
+- The API's `CORS_ORIGINS` must include the site's address.
+- Serve both over HTTPS on the same domain, such as `cuppa.example` and `api.cuppa.example`. The sign-in cookie is
+  `SameSite=Strict`, so it is not sent between unrelated domains.
+- What is left before launch: [docs/implementation-plan.md](docs/implementation-plan.md), "Before launch".
+
 ## Branches
 
 `master` ← `dev` ← one branch per phase, merged into `dev` when the phase is done.

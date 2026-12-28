@@ -279,3 +279,28 @@ refund policy.
 - Opening a notification marks it read, in place, so it does not vanish from "Unread" while being read.
 - No avatar: the API accepts only an address, not an upload.
 - Tested live except the admin's side: approving or rejecting a refund.
+
+## 14. Phase 8: hardening
+
+**Done 2026-12-28.**
+
+- **Outages:** public pages keep their last good data for up to an hour while the API is down
+  (`src/lib/catalogue.ts`). Tested by stopping the API under a running site. The memory is per server
+  process, so one that starts during an outage shows a retry instead.
+- **Headers:** content security policy and others in `next.config.ts`. Inline scripts stay allowed, because a
+  nonce would turn off prerendering. A real payment provider's addresses must be added there.
+- **Search:** sitemap, robots, canonical links, a share image, and structured data for cafés and questions.
+- **Accessibility:** automated WCAG 2.2 AA checks pass on every page at three sizes. No one has yet tried it
+  with a screen reader.
+- **Speed:** on a simulated slow phone (1.6 Mbit/s, CPU slowed four times) the main content of public pages
+  shows in about 1 s, with no layout shift and about 280 KB of scripts.
+
+### Before launch
+
+1. **Payments:** write the Razorpay or Cashfree adapter (`src/lib/payments/gateway.ts`), on both sides.
+2. **Backend:** a separate limit for `/auth/refresh` (contract, gap 1): on café Wi-Fi, customers share the
+   login limit of 20 per 15 minutes. A short grace period for a repeated refresh (gap 2) comes next.
+3. **Photos:** replace the temporary ones (`src/assets/photos/README.md`).
+4. **Copy:** have the refund policy and FAQ approved. There are no privacy or terms-of-service pages yet.
+5. **Live checks still to do:** a code scanned by café staff (`E2E_LIVE_PASSWORD`), and a refund approved
+   and rejected by an admin.
