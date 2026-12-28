@@ -1,0 +1,207 @@
+import type {
+  Membership,
+  Payment,
+  PaymentVerification,
+  Plan,
+  Purchase,
+} from "../../../src/types/api";
+
+export interface FakeRequest {
+  method: string;
+  path: string;
+  body: Record<string, unknown> | null;
+  headers: Record<string, string>;
+  query: URLSearchParams;
+}
+
+export interface FakeAnswer {
+  status?: number;
+  data?: unknown;
+  meta?: unknown;
+  refuse?: { code: string; message?: string; errors?: { field?: string; message: string }[] };
+}
+
+const day = 86_400_000;
+export const fromNow = (days: number) => new Date(Date.now() + days * day).toISOString();
+
+export const plan: Plan = {
+  id: "0190a7c4-0000-7000-8000-0000000000a1",
+  code: "monthly",
+  name: "Monthly",
+  description: "8 drinks a month",
+  pricePaise: 99_900,
+  currency: "INR",
+  credits: 8,
+  durationDays: 30,
+};
+
+export function membership(overrides: Partial<Membership> = {}): Membership {
+  return {
+    id: "m-1",
+    status: "ACTIVE",
+    pricePaise: plan.pricePaise,
+    currency: "INR",
+    creditsGranted: 8,
+    durationDays: 30,
+    paidAt: fromNow(-1),
+    startsAt: fromNow(-1),
+    endsAt: fromNow(29),
+    cancelledAt: null,
+    refundedAt: null,
+    createdAt: fromNow(-1),
+    isFirstMembership: true,
+    refundPolicy: "FIRST_MEMBERSHIP_GUARANTEE",
+    refundEligibleUntil: fromNow(6),
+    plan: { id: plan.id, code: plan.code, name: plan.name },
+    credit: { totalCredits: 8, remainingCredits: 7, expiresAt: fromNow(29) },
+    ...overrides,
+  };
+}
+
+export const TERMS = "7-day First Membership Guarantee: ask within 7 days for a refund of unused credits.";
+
+const page = (items: unknown[], query: URLSearchParams): FakeAnswer => {
+  const limit = Number(query.get("limit") ?? 20);
+  const number = Number(query.get("page") ?? 1);
+  return {
+    data: items.slice((number - 1) * limit, number * limit),
+    meta: { page: number, limit, total: items.length, totalPages: Math.ceil(items.length / limit) },
+  };
+};
+
+/** One customer's data, following the rules in cuppa-backend/docs/business-rules.md that the app relies on. */
+export class FakeCustomer {
+  active: Membership | null = null;
+  scheduled: Membership | null = null;
+  payments: Payment[] = [];
+  /** What the provider says next; the real mock gateway cannot answer "pending". */
+  nextOutcome: "pending" | null = null;
+  readonly #orders = new Map<string, Purchase>();
+  readonly #results = new Map<string, "success" | "failure">();
+
+  get orderCount() {
+    return this.#orders.size;
+  }
+
+  respond({ method, path, body, headers, query }: FakeRequest): FakeAnswer | null {
+    switch (`${method} ${path}`) {
+      case "GET /memberships/plans":
+        return { data: [plan] };
+      case "GET /memberships/me":
+        return { data: { active: this.active, scheduled: this.scheduled } };
+      case "GET /payments/me":
+        return page(this.payments, query);
+      case "POST /memberships/purchase":
+        return this.#purchase(headers["idempotency-key"]);
+      case "POST /payments/mock/checkout": {
+        const orderId = String(body?.orderId);
+        const paymentId = `pay-${this.#results.size + 1}`;
+        this.#results.set(paymentId, body?.outcome === "success" ? "success" : "failure");
+        return { data: { orderId, paymentId, signature: "signed" } };
+      }
+      case "POST /payments/verify":
+        return this.#verify(String(body?.orderId), String(body?.paymentId));
+    }
+    return null;
+  }
+
+  /** The provider's webhook decides a pending payment. */
+  decidePending(paid: boolean) {
+    const payment = this.payments.find((item) => item.status === "PENDING");
+    if (!payment) throw new Error("no pending payment");
+    this.#apply(payment, paid);
+  }
+
+  #purchase(key: string | undefined): FakeAnswer {
+    if (!key) return { status: 400, refuse: { code: "VALIDATION_ERROR" } };
+    const existing = this.#orders.get(key);
+    if (existing) {
+      const payment = this.payments.find((item) => item.id === existing.payment.id)!;
+      return {
+        data: {
+          ...existing,
+          payment: { ...existing.payment, status: payment.status },
+          membership: { ...existing.membership, status: payment.subscription.status },
+        },
+      };
+    }
+    if (this.scheduled) return { status: 409, refuse: { code: "CONFLICT" } };
+    const n = this.#orders.size + 1;
+    const purchase: Purchase = {
+      membership: {
+        id: `bought-${n}`,
+        status: "PENDING_PAYMENT",
+        plan: { id: plan.id, code: plan.code, name: plan.name },
+        creditsGranted: plan.credits,
+        durationDays: plan.durationDays,
+      },
+      payment: { id: `payment-${n}`, status: "CREATED", amountPaise: plan.pricePaise, currency: "INR" },
+      checkout: { provider: "MOCK", orderId: `order-${n}`, amountPaise: plan.pricePaise, currency: "INR" },
+      refundPolicy: { policy: "FIRST_MEMBERSHIP_GUARANTEE", windowDays: 7, terms: TERMS },
+    };
+    this.#orders.set(key, purchase);
+    this.payments.unshift({
+      id: purchase.payment.id,
+      provider: "MOCK",
+      amountPaise: plan.pricePaise,
+      currency: "INR",
+      status: "CREATED",
+      method: null,
+      verifiedAt: null,
+      createdAt: new Date().toISOString(),
+      subscription: { id: purchase.membership.id, status: "PENDING_PAYMENT", plan: { code: plan.code, name: plan.name } },
+      refunds: [],
+    });
+    return { status: 201, data: purchase };
+  }
+
+  #verify(orderId: string, paymentId: string): FakeAnswer {
+    const purchase = [...this.#orders.values()].find((item) => item.checkout.orderId === orderId)!;
+    const payment = this.payments.find((item) => item.id === purchase.payment.id)!;
+    let outcome: PaymentVerification["outcome"];
+    if (payment.status === "SUCCEEDED") outcome = "already_paid";
+    else if (this.nextOutcome === "pending") {
+      payment.status = "PENDING";
+      outcome = "pending";
+    } else outcome = this.#apply(payment, this.#results.get(paymentId) === "success");
+    const { active, scheduled } = this;
+    const bought = [active, scheduled].find((item) => item?.id === payment.subscription.id);
+    const verification: PaymentVerification = {
+      outcome,
+      id: payment.id,
+      status: payment.status,
+      amountPaise: payment.amountPaise,
+      subscription: {
+        ...payment.subscription,
+        startsAt: bought?.startsAt ?? null,
+        endsAt: bought?.endsAt ?? null,
+        refundPolicy: "FIRST_MEMBERSHIP_GUARANTEE",
+        refundEligibleUntil: bought?.refundEligibleUntil ?? null,
+        credit: bought?.credit ?? null,
+      },
+    };
+    return { status: outcome === "pending" ? 202 : 200, data: verification };
+  }
+
+  #apply(payment: Payment, paid: boolean): "activated" | "scheduled" | "auto_refunded" | "failed" {
+    if (!paid) {
+      payment.status = "FAILED";
+      payment.subscription.status = "PAYMENT_FAILED";
+      return "failed";
+    }
+    payment.status = "SUCCEEDED";
+    const { id } = payment.subscription;
+    if (this.active && this.scheduled) {
+      payment.subscription.status = "CANCELLED";
+      return "auto_refunded";
+    }
+    if (this.active) {
+      payment.subscription.status = "SCHEDULED";
+      this.scheduled = membership({ id, status: "SCHEDULED", startsAt: this.active.endsAt, endsAt: fromNow(59), credit: null });
+      return "scheduled";
+    }
+    payment.subscription.status = "ACTIVE";
+    this.active = membership({ id, credit: { totalCredits: 8, remainingCredits: 8, expiresAt: fromNow(30) } });
+    return "activated";
+  }
+}

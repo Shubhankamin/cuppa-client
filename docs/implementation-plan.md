@@ -226,3 +226,21 @@ refund policy.
 - Photos are temporary: `src/assets/photos/README.md` lists sources and how to replace them.
 - An unknown café shows a not-found page but answers 200, because the page starts streaming before the API
   replies. Next.js adds `noindex` to it.
+
+## 10. Phase 4: membership purchase
+
+**Done 2026-12-28.** `/checkout/[planId]`: plan, review with the exact refund terms, payment, and every outcome.
+
+| Piece | File |
+| --- | --- |
+| Steps and rules of a purchase | `src/components/checkout/use-purchase.ts` |
+| Provider interface, and where to add Razorpay or Cashfree | `src/lib/payments/gateway.ts` |
+| Development gateway and its window | `src/lib/payments/mock.ts`, `mock-checkout-dialog.tsx` |
+| Key and unverified payment of each attempt | `src/lib/payments/attempts.ts` |
+| Every signed-in API call | `src/lib/api/customer.ts` |
+
+- What the provider returned is kept in the tab until the API has verified it. If verifying fails, or the page
+  closes in between, checkout comes back to "Check payment" and does not offer to pay again.
+- A repeated key can return an order that is `PENDING` (wait, do not charge) or `CANCELLED` (start a new one).
+- Pending polls `/payments/me` only: it holds both the payment and the membership status.
+- `pending` and `auto_refunded` are tested with a fake API; the rest also against the real backend.

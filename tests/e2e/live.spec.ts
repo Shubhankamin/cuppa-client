@@ -7,6 +7,8 @@ import { expect, test, type Page } from "@playwright/test";
  * (cuppa-backend/docs/demo-data.md). See README.md, "Tests against the real backend".
  */
 const log = process.env.E2E_LIVE_API_LOG;
+// In order: each test reads the latest email from the same log.
+test.describe.configure({ mode: "default" });
 test.skip(!log, "set E2E_LIVE_API_LOG to the log file of a disposable backend");
 test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "once is enough"));
 
@@ -92,4 +94,51 @@ test("an account from registration to password reset", async ({ page, context })
   await page.getByLabel("Password", { exact: true }).fill("third-password");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(home(page)).toBeVisible();
+});
+
+/** Signs up in the browser and confirms the email. */
+async function newCustomer(page: Page) {
+  const logSize = (await readFile(log!, "utf8")).length;
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Live Test");
+  await page.getByLabel("Email").fill(`client-e2e-${Date.now()}@example.test`);
+  await page.getByLabel("Password", { exact: true }).fill("first-password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(home(page)).toBeVisible();
+  await page.goto(`/${(await emailedLink("verify-email", logSize)).path}`);
+  await expect(page.getByRole("heading", { name: "Email confirmed" })).toBeVisible();
+}
+
+async function buy(page: Page, plan: string, payment: "Pay successfully" | "Make the payment fail") {
+  await page.goto("/plans");
+  await page.getByRole("link", { name: `Choose ${plan}` }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await payNow(page, payment);
+}
+
+async function payNow(page: Page, payment: "Pay successfully" | "Make the payment fail") {
+  await page.getByRole("checkbox", { name: /I've read the refund terms/ }).check();
+  await page.getByRole("button", { name: /^Pay ₹/ }).click();
+  await page.getByRole("button", { name: payment }).click();
+}
+
+test("a membership from purchase onwards", async ({ page }) => {
+  test.setTimeout(90_000);
+  await newCustomer(page);
+
+  await buy(page, "Starter", "Make the payment fail");
+  await expect(page.getByText("That payment didn't go through")).toBeVisible();
+  await expect(page.getByText(/First Membership Guarantee: within \d+ days/)).toBeVisible();
+  await page.getByRole("button", { name: /^Pay ₹/ }).click();
+  await page.getByRole("button", { name: "Pay successfully" }).click();
+  await expect(page.getByRole("heading", { name: "Your membership is active" })).toBeVisible();
+  await expect(page.getByText("4 credits", { exact: true })).toBeVisible();
+
+  // The next one waits, without a refund guarantee.
+  await page.goto("/plans");
+  await page.getByRole("link", { name: "Choose Monthly" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("This membership is not refundable.")).toBeVisible();
+  await payNow(page, "Pay successfully");
+  await expect(page.getByRole("heading", { name: "Your next membership is waiting" })).toBeVisible();
 });

@@ -1,5 +1,6 @@
-import type { BrowserContext, Route } from "@playwright/test";
+import type { BrowserContext, Request, Route } from "@playwright/test";
 import type { User } from "../../../src/types/api";
+import { FakeCustomer } from "./fake-customer";
 
 export const PASSWORD = "correct-password";
 
@@ -23,7 +24,7 @@ interface Refusal {
 }
 
 /**
- * The auth part of the Cuppa API for one browser. It keeps the rule that matters most:
+ * The Cuppa API for one browser: login here, everything else in FakeCustomer. It keeps the rule that matters most:
  * overlapping refreshes count as token reuse and end the session. The cookie itself is
  * simulated (`signedIn`); tests/e2e/live.spec.ts covers the real one.
  */
@@ -31,6 +32,7 @@ export class FakeApi {
   user: User = customer;
   signedIn = false;
   reuseDetected = false;
+  readonly customer = new FakeCustomer();
   /** Answers these paths with a refusal instead. */
   readonly refusals = new Map<string, Refusal>();
   readonly calls: { path: string; body: unknown }[] = [];
@@ -68,12 +70,16 @@ export class FakeApi {
 
     const path = new URL(request.url()).pathname.replace("/api/v1", "");
     this.calls.push({ path, body: request.postDataJSON() });
-    const { status, body } = await this.#respond(path, request.postDataJSON(), request.headers().authorization);
+    const { status, body } = await this.#respond(request);
     // The page may have closed while a slow answer was on its way.
     await route.fulfill({ status, headers: cors, json: body }).catch(() => {});
   }
 
-  async #respond(path: string, body: Record<string, string> | null, authorization?: string) {
+  async #respond(request: Request) {
+    const { pathname, searchParams: query } = new URL(request.url());
+    const path = pathname.replace("/api/v1", "");
+    const body = request.postDataJSON() as Record<string, string> | null;
+    const headers = request.headers();
     const ok = (data: unknown, status = 200) => ({ status, body: { success: true, message: "ok", data } });
     const refuse = ({ status, code, message = code, errors = [] }: Refusal) => ({
       status,
@@ -119,7 +125,8 @@ export class FakeApi {
         return ok({ email: this.user.email, emailVerifiedAt: this.user.emailVerifiedAt });
     }
 
-    if (!this.#validTokens.has(authorization?.replace("Bearer ", "") ?? "")) return unauthorized;
+    const isPublic = path === "/memberships/plans";
+    if (!isPublic && !this.#validTokens.has(headers.authorization?.replace("Bearer ", "") ?? "")) return unauthorized;
     switch (path) {
       case "/auth/me":
         return ok({ user: this.user });
@@ -131,6 +138,9 @@ export class FakeApi {
       case "/auth/email/resend":
         return ok({ sentTo: this.user.email, expiresInSeconds: 86_400 }, 202);
     }
+    const answer = this.customer.respond({ method: request.method(), path, body, headers, query });
+    if (answer?.refuse) return refuse({ status: answer.status ?? 400, ...answer.refuse });
+    if (answer) return { status: answer.status ?? 200, body: { success: true, message: "ok", data: answer.data, meta: answer.meta } };
     return refuse({ status: 404, code: "NOT_FOUND" });
   }
 
