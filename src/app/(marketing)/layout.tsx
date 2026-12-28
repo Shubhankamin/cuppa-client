@@ -1,3 +1,4 @@
+import { SignedInBottomNav } from "@/components/navigation/signed-in-bottom-nav";
 import { SiteFooter } from "@/components/navigation/site-footer";
 import { SiteHeader } from "@/components/navigation/site-header";
 import { SkipLink } from "@/components/navigation/skip-link";
@@ -11,6 +12,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         {children}
       </main>
       <SiteFooter />
+      <SignedInBottomNav />
     </>
   );
 }

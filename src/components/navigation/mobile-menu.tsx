@@ -12,10 +12,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { publicNav, type NavItem } from "@/config/navigation";
-
-const items: NavItem[] = [...publicNav, { href: "/login", label: "Log in" }];
+import { useSession } from "@/hooks/use-session";
 
 export function MobileMenu() {
+  const signedIn = useSession().status === "signed-in";
+  const items: NavItem[] = [
+    ...publicNav,
+    signedIn ? { href: "/account", label: "Account" } : { href: "/login", label: "Log in" },
+  ];
+
   return (
     <Dialog>
       <DialogTrigger asChild>

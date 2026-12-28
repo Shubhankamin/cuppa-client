@@ -171,8 +171,8 @@ Each branch is cut from `dev` once the phase before it has been merged, so it st
 
 ## 7. Phase 1: foundation
 
-**Done 2026-12-28.** Navigation already links to pages that arrive in Phases 2, 3, 5 and 7; until then
-they show the not-found page. `/home` is a placeholder and is not protected until Phase 2.
+**Done 2026-12-28.** Navigation already links to pages that arrive in Phases 3, 5 and 7; until then
+they show the not-found page. `/home` is a placeholder.
 
 No screens that need the API. One commit per row, with lint, typecheck and tests run first.
 
@@ -198,3 +198,19 @@ used for accents and large shapes; text uses Espresso or Coffee.
 
 **Dependencies added:** `@tanstack/react-query`, `zod`, `lucide-react`, and what shadcn/ui needs. React Hook
 Form arrives in Phase 2 and a QR renderer in Phase 6. Recharts is left out: no screen needs a chart.
+
+## 8. Phase 2: authentication
+
+**Done 2026-12-28.** Registration, login, logout (here and everywhere), refresh, email confirmation, password
+reset and password change. `/account` has the basics; Phase 7 adds profile, phone and notifications.
+
+| Piece | File |
+| --- | --- |
+| Session: token, refresh, tabs, signed-in requests | `src/lib/auth/session.ts` |
+| Page guards | `src/components/auth/require-customer.tsx`, `guest-only.tsx` |
+| Confirm-email notice | `src/components/auth/verify-email-notice.tsx` |
+| Form errors from the API | `src/lib/api/form-errors.ts` |
+
+Later phases call `session.request(path, options)` for anything that needs a signed-in customer.
+Next.js keeps recent pages alive when hidden, so forms with secrets use `useClearOnHide`, and logging
+out loads a fresh page.
