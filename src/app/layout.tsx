@@ -3,6 +3,7 @@ import { Inter, Manrope } from "next/font/google";
 import { env } from "@/config/env";
 import { site } from "@/config/site";
 import "./globals.css";
+import { Providers } from "./providers";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"] });
@@ -20,7 +21,7 @@ export const viewport: Viewport = { themeColor: "#f5f0e8", viewportFit: "cover" 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-IN" className={`${inter.variable} ${manrope.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col"><Providers>{children}</Providers></body>
     </html>
   );
 }
