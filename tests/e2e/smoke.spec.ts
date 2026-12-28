@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { FakeApi } from "./support/fake-api";
 
 test("the homepage loads without errors or sideways scrolling", async ({ page }) => {
   const errors: string[] = [];
@@ -30,7 +31,8 @@ test("public navigation suits the screen", async ({ page }) => {
   await expect(menuButton).toBeFocused();
 });
 
-test("the signed-in layout has one main navigation, marking the current page", async ({ page }) => {
+test("the signed-in layout has one main navigation, marking the current page", async ({ page, context }) => {
+  await FakeApi.install(context, { signedIn: true });
   await page.goto("/home");
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav).toHaveCount(1);

@@ -1,0 +1,95 @@
+import { readFile } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The real backend, which a fake cannot stand in for: CORS, the HttpOnly cookie and token
+ * rotation. It creates accounts, so use only a disposable database
+ * (cuppa-backend/docs/demo-data.md). See README.md, "Tests against the real backend".
+ */
+const log = process.env.E2E_LIVE_API_LOG;
+test.skip(!log, "set E2E_LIVE_API_LOG to the log file of a disposable backend");
+test.beforeEach(({}, info) => test.skip(info.project.name !== "phone", "once is enough"));
+
+/** The latest emailed link of a kind. In development the backend writes emails to its log. */
+async function emailedLink(page: string, after = 0): Promise<{ path: string; end: number }> {
+  let found: { path: string; end: number } | undefined;
+  await expect(async () => {
+    const text = await readFile(log!, "utf8");
+    const match = [...text.matchAll(new RegExp(`${page}\\?token=[A-Za-z0-9_-]{43}`, "g"))].at(-1);
+    expect(match && match.index >= after).toBe(true);
+    found = { path: match![0], end: match!.index + 1 };
+  }).toPass({ timeout: 10_000 });
+  return found!;
+}
+
+const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Home" });
+
+test("an account from registration to password reset", async ({ page, context }) => {
+  const email = `client-e2e-${Date.now()}@example.test`;
+  const logSize = (await readFile(log!, "utf8")).length;
+
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Live Test");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("first-password");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(home(page)).toBeVisible();
+  const notice = page.getByRole("region", { name: "Confirm your email" });
+  await expect(notice).toContainText(email);
+
+  const cookie = (await context.cookies("http://localhost:4000/api/v1/auth")).find((c) => c.name === "cuppa_refresh");
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Strict" });
+
+  // Signing up has just sent a link, so the API asks for a pause.
+  await notice.getByRole("button", { name: "Send link again" }).click();
+  await expect(notice.getByRole("button", { name: /Send again in \d+s/ })).toBeDisabled();
+
+  const verification = await emailedLink("verify-email", logSize);
+  await page.goto(`/${verification.path}`);
+  await expect(page.getByRole("heading", { name: "Email confirmed" })).toBeVisible();
+  await page.goto("/home");
+  await expect(home(page)).toBeVisible();
+  await expect(notice).toBeHidden();
+
+  // The link works once.
+  await page.goto(`/${verification.path}`);
+  await expect(page.getByRole("heading", { name: "Your email is already confirmed" })).toBeVisible();
+
+  // Real rotation: overlapping refreshes would end the session.
+  const tabs = [page, await context.newPage(), await context.newPage()];
+  for (let round = 0; round < 3; round++) {
+    await Promise.all(tabs.map((tab) => tab.goto("/home")));
+    for (const tab of tabs) await expect(home(tab)).toBeVisible();
+  }
+
+  await page.goto("/account/security");
+  await page.getByLabel("Current password").fill("not-the-password");
+  await page.getByLabel("New password").fill("second-password");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("That isn't your current password")).toBeVisible();
+  await page.getByLabel("Current password").fill("first-password");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("Password changed")).toBeVisible();
+
+  await page.getByRole("button", { name: "Log out of all devices" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(tabs[1]!).toHaveURL(/\/login/);
+
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Send link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const reset = await emailedLink("reset-password", logSize);
+  await page.goto(`/${reset.path}`);
+  await page.getByLabel("New password").fill("third-password");
+  await page.getByRole("button", { name: "Save password" }).click();
+  await page.getByRole("link", { name: "Log in" }).click();
+
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("second-password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("That email or password isn't right.")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill("third-password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(home(page)).toBeVisible();
+});

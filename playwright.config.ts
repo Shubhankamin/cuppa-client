@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://localhost:3000";
+// Not 3000, so a running `npm run dev` is left alone.
+const port = 3100;
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -19,7 +21,7 @@ export default defineConfig({
   ],
   // Tests run against the production build: run `npm run build` first.
   webServer: {
-    command: "npm run start",
+    command: `npm run start -- --port ${port}`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
