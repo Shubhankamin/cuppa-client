@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RequireCustomer } from "@/components/auth/require-customer";
 import { VerifyEmailNotice } from "@/components/auth/verify-email-notice";
-import { BottomNav } from "@/components/navigation/bottom-nav";
+import { CustomerBottomNav } from "@/components/navigation/customer-bottom-nav";
 import { CustomerHeader } from "@/components/navigation/customer-header";
 import { SkipLink } from "@/components/navigation/skip-link";
 
@@ -27,7 +27,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         </RequireCustomer>
       </main>
       <Suspense>
-        <BottomNav />
+        <CustomerBottomNav />
       </Suspense>
     </>
   );

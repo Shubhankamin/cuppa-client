@@ -1,4 +1,4 @@
-type Page = { page: number };
+type Page = { page: number; limit?: number };
 
 /**
  * Every query key. Invalidating a prefix covers what is under it: `memberships.all`

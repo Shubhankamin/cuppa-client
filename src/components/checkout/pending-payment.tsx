@@ -17,7 +17,7 @@ export function PendingPayment({ paymentId, onSettled }: { paymentId: string; on
   const [waiting, setWaiting] = useState(true);
   const payments = useQuery({
     queryKey: [...queryKeys.payments.all, "pending", paymentId],
-    queryFn: ({ signal }) => customerApi.listPayments(1, signal),
+    queryFn: ({ signal }) => customerApi.listPayments({ page: 1 }, signal),
     refetchInterval: waiting ? POLL_EVERY_MS : false,
     staleTime: 0,
   });
