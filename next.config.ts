@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     },
   },
   headers: async () => [
+    // Browsers must always see the newest service worker.
+    { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     {
       source: "/:path*",
       headers: [

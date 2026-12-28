@@ -30,7 +30,7 @@ depends on it. Port 3000 is fixed for the same reason, and because emailed links
 | `npm run build` · `npm start` | Production build, and serve it |
 | `npm run lint` · `npm run typecheck` | ESLint, TypeScript |
 | `npm test` · `npm run test:watch` | Unit tests |
-| `npm run test:e2e` | Browser tests at phone, tablet and desktop widths. Run `npm run build` first; the first time also `npx playwright install chromium` |
+| `npm run test:e2e` | Browser tests at phone, tablet and desktop widths. Run `npm run build:test` first, which always uses the local API; the first time also `npx playwright install chromium` |
 
 ## Tests against the real backend
 
@@ -40,7 +40,7 @@ disposable database: set up `cuppa-backend/docs/demo-data.md`, then start that A
 (each run makes many login requests), and its output saved to a file:
 
 ```bash
-npm run build
+npm run build:test
 E2E_LIVE_API_LOG=/path/to/api.log npm run test:e2e -- live
 ```
 
@@ -48,6 +48,14 @@ One test has café staff scan a real code. It also needs `E2E_LIVE_PASSWORD`, th
 (`DEMO_PASSWORD` in the backend), and is skipped without it.
 
 The log is where the backend writes emails in development, including confirmation and reset links.
+
+## Installable app
+
+The site can be installed on phones and computers (`src/app/manifest.ts`). `public/sw.js` only shows
+`public/offline.html` when there is no connection; it never caches API data. It runs in production builds only,
+so try it with `npm run build && npm start`. Installing needs HTTPS, except on `localhost`.
+
+The icons are temporary, like the wordmark: `public/icons/*`, `src/app/apple-icon.png` and `src/app/icon.svg`.
 
 ## Deploying
 
