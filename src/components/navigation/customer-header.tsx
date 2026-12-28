@@ -3,6 +3,7 @@
 import { QrCode } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import { customerNav, isActivePath } from "@/config/navigation";
 import { useCanRedeem } from "@/hooks/use-memberships";
@@ -38,13 +39,16 @@ export function CustomerHeader() {
             })}
           </ul>
         </nav>
-        {canRedeem && (
-          <Button asChild className="hidden md:inline-flex">
-            <Link href="/redeem">
-              <QrCode aria-hidden /> Redeem
-            </Link>
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          {canRedeem && (
+            <Button asChild className="hidden md:inline-flex">
+              <Link href="/redeem">
+                <QrCode aria-hidden /> Redeem
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
     </header>
   );
