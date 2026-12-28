@@ -5,7 +5,8 @@ What `cuppa-client` may rely on. Checked on 2026-12-28 against `cuppa-backend`: 
 and, because the docs give few response schemas, the services that build each response.
 It was first read from source. Confirmed since with live requests: every authentication endpoint,
 and all of the public ones (Phases 2 and 3),
-and buying a membership (Phase 4). The rest is confirmed as its phase is built.
+buying a membership (Phase 4), and the account, refund request, notification and QR token endpoints
+(Phases 5 to 7). Not confirmed live: a scanned code, `pending`, `auto_refunded`, and a reviewed refund.
 
 If this file and the backend disagree, the backend wins: fix this file.
 

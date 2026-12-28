@@ -2,10 +2,13 @@ import type {
   AppNotification,
   CreditTransaction,
   Membership,
+  NotificationPreference,
   Payment,
   PaymentVerification,
   Plan,
   Purchase,
+  Refund,
+  RefundQuote,
   Redemption,
   RedemptionTokenStatus,
 } from "../../../src/types/api";
@@ -115,6 +118,25 @@ export class FakeCustomer {
   /** Every QR code issued, newest last. */
   readonly tokens: { id: string; secret: string; status: RedemptionTokenStatus["status"] }[] = [];
   tokenTtlSeconds = 60;
+  quote: RefundQuote = {
+    eligible: true,
+    reason: null,
+    // Not 7/8 of the price, to prove it is shown and not worked out.
+    amountPaise: 87_412,
+    currency: "INR",
+    unusedCredits: 7,
+    totalCredits: 8,
+    refundEligibleUntil: fromNow(6),
+  };
+  preferences: NotificationPreference[] = (["ACCOUNT", "MEMBERSHIP", "PAYMENT", "REDEMPTION", "SETTLEMENT", "MARKETING"] as const).flatMap(
+    (category) =>
+      (["IN_APP", "EMAIL"] as const).map((channel) => ({
+        category,
+        channel,
+        enabled: category !== "MARKETING",
+        locked: category === "ACCOUNT" || category === "PAYMENT",
+      })),
+  );
   readonly #orders = new Map<string, Purchase>();
   readonly #results = new Map<string, "success" | "failure">();
 
@@ -141,6 +163,38 @@ export class FakeCustomer {
           this.notifications.filter((item) => query.get("unread") !== "true" || !item.readAt),
           query,
         );
+      case "GET /memberships/m-1/refund-quote":
+        return { data: this.quote };
+      case "POST /memberships/m-1/refund-request": {
+        if (!this.quote.eligible) return { status: 422, refuse: { code: "UNPROCESSABLE_ENTITY", message: this.quote.reason ?? "" } };
+        this.quote = { ...this.quote, eligible: false, amountPaise: 0, reason: "A refund for this membership is already in progress" };
+        const refund: Refund = {
+          id: "refund-1",
+          status: "REQUESTED",
+          amountPaise: 87_412,
+          reason: String(body?.reason),
+          reviewNote: null,
+          createdAt: new Date().toISOString(),
+          reviewedAt: null,
+          processedAt: null,
+        };
+        this.payments[0]?.refunds.unshift(refund);
+        return { status: 201, data: refund };
+      }
+      case "GET /notifications/unread-count":
+        return { data: { unread: this.notifications.filter((item) => !item.readAt).length } };
+      case "POST /notifications/read-all":
+        this.notifications = this.notifications.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() }));
+        return { data: { marked: 1 } };
+      case "GET /notifications/preferences":
+        return { data: this.preferences };
+      case "PUT /notifications/preferences": {
+        const [change] = body?.preferences as NotificationPreference[];
+        this.preferences = this.preferences.map((item) =>
+          item.category === change?.category && item.channel === change.channel ? { ...item, enabled: change.enabled } : item,
+        );
+        return { data: this.preferences };
+      }
       case "POST /redemptions/tokens":
         return this.#issueToken();
       case "DELETE /redemptions/tokens/active": {
@@ -158,6 +212,12 @@ export class FakeCustomer {
       }
       case "POST /payments/verify":
         return this.#verify(String(body?.orderId), String(body?.paymentId));
+    }
+    const read = method === "POST" && this.notifications.find((item) => path === `/notifications/${item.id}/read`);
+    if (read) {
+      const updated = { ...read, readAt: new Date().toISOString() };
+      this.notifications = this.notifications.map((item) => (item.id === read.id ? updated : item));
+      return { data: updated };
     }
     const token = method === "GET" && this.tokens.find((item) => path === `/redemptions/tokens/${item.id}`);
     if (token) return { data: this.#tokenStatus(token) };

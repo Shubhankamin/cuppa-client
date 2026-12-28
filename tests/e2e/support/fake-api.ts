@@ -137,6 +137,20 @@ export class FakeApi {
         return body?.currentPassword === PASSWORD ? ok({ revokedSessions: 1 }) : unauthorized;
       case "/auth/email/resend":
         return ok({ sentTo: this.user.email, expiresInSeconds: 86_400 }, 202);
+      case "/users/me": {
+        const update = request.method() === "PATCH" ? request.postDataJSON() : {};
+        this.user = { ...this.user, profile: { ...this.user.profile!, ...update } };
+        return ok({ ...this.user, profile: { dateOfBirth: null, ...this.user.profile } });
+      }
+      case "/users/me/phone":
+        this.user = { ...this.user, phone: body?.phone ?? null, phoneVerifiedAt: null };
+        return ok({ phone: this.user.phone, expiresInSeconds: 600, resendAfterSeconds: 60 }, 202);
+      case "/users/me/phone/verify":
+        if (body?.code !== "123456") {
+          return refuse({ status: 400, code: "INVALID_CODE", errors: [{ field: "attemptsLeft", message: "4" }] });
+        }
+        this.user = { ...this.user, phoneVerifiedAt: "2026-12-28T10:00:00Z" };
+        return ok({ phone: this.user.phone, phoneVerifiedAt: this.user.phoneVerifiedAt });
     }
     const answer = this.customer.respond({ method: request.method(), path, body, headers, query });
     if (answer?.refuse) return refuse({ status: answer.status ?? 400, ...answer.refuse });

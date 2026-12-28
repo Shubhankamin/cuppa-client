@@ -267,3 +267,15 @@ refund policy.
   so leaving resets the state instead of relying on unmounting.
 - Tested live: issuing, replacing and cancelling. A scan by café staff is tested with a fake API; the live
   version runs when `E2E_LIVE_PASSWORD` is set (README).
+
+## 13. Phase 7: account and support
+
+**Done 2026-12-28.** `/history`, `/payments`, `/membership/[id]/refund`, `/notifications`, `/account` and
+`/account/notifications`, plus the unread count in the header.
+
+- Details open inside the list row (`src/components/expandable-row.tsx`): the API has no by-id endpoints.
+- A refund shows the API's quote as an estimate, and the reply or progress afterwards. A `FAILED` refund reads
+  "still being processed", because an admin retries it.
+- Opening a notification marks it read, in place, so it does not vanish from "Unread" while being read.
+- No avatar: the API accepts only an address, not an upload.
+- Tested live except the admin's side: approving or rejecting a refund.

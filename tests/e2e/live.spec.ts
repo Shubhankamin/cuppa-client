@@ -155,6 +155,48 @@ test("a membership from purchase onwards", async ({ page }) => {
   await expect(page.getByText("This membership is not refundable.")).toBeVisible();
   await payNow(page, "Pay successfully");
   await expect(page.getByRole("heading", { name: "Your next membership is waiting" })).toBeVisible();
+
+  // What happened is in every list.
+  await page.goto("/membership");
+  await expect(page.getByRole("list", { name: "Credit history" })).toContainText("+4 credits");
+  await expect(page.getByRole("list", { name: "Your memberships" }).getByRole("listitem")).toHaveCount(2);
+  await page.goto("/notifications");
+  await page.getByText("Your Starter membership is active").click();
+  await expect(page.getByRole("link", { name: "See your membership" })).toBeVisible();
+
+  // Nothing used yet, so the whole price comes back.
+  await page.goto("/membership");
+  await page.getByRole("link", { name: "Ask for a refund" }).click();
+  await expect(page.getByText("₹499", { exact: true })).toBeVisible();
+  await page.getByLabel("Why would you like a refund?").fill("Live test");
+  await page.getByRole("button", { name: "Request refund" }).click();
+  await expect(page.getByText("We've got your request")).toBeVisible();
+  await page.getByRole("link", { name: "Follow it in your payments" }).click();
+  await expect(page.getByRole("list", { name: "Your payments" })).toContainText("Refund: being reviewed");
+
+  await page.goto("/account/notifications");
+  const coffees = page.getByRole("group", { name: "Coffees" }).getByRole("checkbox", { name: "Email" });
+  const saved = page.waitForResponse((response) => response.request().method() === "PUT");
+  await coffees.uncheck();
+  await saved;
+  await page.reload();
+  await expect(coffees).not.toBeChecked();
+
+  await page.goto("/account");
+  await page.getByLabel("What should we call you?").fill("Liv");
+  await page.getByLabel("Date of birth").fill("1995-04-03");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  const logSize = (await readFile(log!, "utf8")).length;
+  await page.getByRole("button", { name: "Add number" }).click();
+  await page.getByRole("textbox", { name: "Mobile number" }).fill(`9${String(Date.now()).slice(-9)}`);
+  await page.getByRole("button", { name: "Send code" }).click();
+  await expect(page.getByLabel("Code")).toBeVisible();
+  const sms = (await readFile(log!, "utf8")).slice(logSize);
+  const code = /\b(\d{6})\b[^\n]*Cuppa|Cuppa[^\n]*?\b(\d{6})\b/.exec(sms);
+  await page.getByLabel("Code").fill(code?.[1] ?? code?.[2] ?? "");
+  await page.getByRole("button", { name: "Confirm number" }).click();
+  await expect(page.getByRole("button", { name: "Change number" })).toBeVisible();
 });
 
 test("leaving a page while its session refreshes does not log the customer out", async ({ page }) => {
