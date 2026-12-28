@@ -4,7 +4,7 @@ What `cuppa-client` may rely on. Checked on 2026-12-28 against `cuppa-backend`: 
 (`README.md`, `docs/api-documentation.md`, `docs/business-rules.md`), `src/docs/openapi.ts`,
 and, because the docs give few response schemas, the services that build each response.
 It was first read from source. Confirmed since with live requests: every authentication endpoint,
-and the café list, plans and categories (Phase 2). The rest is confirmed as its phase is built.
+and all of the public ones (Phases 2 and 3). The rest is confirmed as its phase is built.
 
 If this file and the backend disagree, the backend wins: fix this file.
 
