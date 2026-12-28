@@ -7,6 +7,8 @@ import type {
   PaymentVerification,
   Purchase,
   Redemption,
+  RedemptionToken,
+  RedemptionTokenStatus,
 } from "@/types/api";
 import type { ApiResponse, RequestOptions } from "./client";
 
@@ -39,6 +41,20 @@ export function createCustomerApi(api: Requester) {
 
     listRedemptions: ({ page, limit = 10 }: PageRequest, signal?: AbortSignal) =>
       api.request<Redemption[]>("/redemptions/me", { query: { page, limit }, signal }),
+
+    /**
+     * A new QR code. It cancels the one before it, so call this only when the customer asks.
+     * The token is a secret: keep it out of caches, storage, logs and addresses.
+     */
+    issueRedemptionToken: async () =>
+      (await api.request<RedemptionToken>("/redemptions/tokens", { method: "POST" })).data,
+
+    getRedemptionToken: async (id: string, signal: AbortSignal) =>
+      (await api.request<RedemptionTokenStatus>(`/redemptions/tokens/${encodeURIComponent(id)}`, { signal })).data,
+
+    /** Cancels whichever code is current, even one shown on another device. */
+    cancelRedemptionToken: async () =>
+      (await api.request<{ cancelled: number }>("/redemptions/tokens/active", { method: "DELETE" })).data,
 
     listNotifications: ({ page, limit = 10, unread }: PageRequest & { unread?: boolean }, signal?: AbortSignal) =>
       api.request<AppNotification[]>("/notifications", { query: { page, limit, unread: unread || undefined }, signal }),
