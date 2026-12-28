@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AccountEmail } from "@/components/account/account-email";
 import { PhoneVerification } from "@/components/account/phone-verification";
 import { Profile } from "@/components/account/profile-form";
+import { InstallApp } from "@/components/install/install-app";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 
 export const metadata: Metadata = { title: "Account" };
@@ -48,6 +49,7 @@ export default function AccountPage() {
               </li>
             ))}
           </ul>
+          <InstallApp />
           <div className="mt-6">
             <SignOutButton />
           </div>

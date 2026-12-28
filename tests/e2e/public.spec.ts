@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /** Runs against the development API, because these pages are rendered on the server. */
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+const API = "http://localhost:4000/api/v1";
 
 test.beforeAll(async ({ request }) => {
   const up = await request.get(`${API}/memberships/plans`).then((r) => r.ok(), () => false);

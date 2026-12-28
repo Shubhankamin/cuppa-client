@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(env.siteUrl),
   title: { default: `${site.name}: ${site.tagline}`, template: `%s | ${site.name}` },
   description: site.description,
+  appleWebApp: { capable: true, title: site.name, statusBarStyle: "default" },
   openGraph: { siteName: site.name, locale: site.locale, type: "website" },
 };
 
