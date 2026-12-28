@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { RequireCustomer } from "@/components/auth/require-customer";
 import { VerifyEmailNotice } from "@/components/auth/verify-email-notice";
 import { BottomNav } from "@/components/navigation/bottom-nav";
@@ -11,7 +12,10 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   return (
     <>
       <SkipLink />
-      <CustomerHeader />
+      {/* Both navigations mark the current page, which is not known in advance on pages with a parameter. */}
+      <Suspense fallback={<div className="h-16 border-b" />}>
+        <CustomerHeader />
+      </Suspense>
       {/* Bottom padding keeps content clear of the fixed phone navigation. */}
       <main
         id="main"
@@ -22,7 +26,9 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
           {children}
         </RequireCustomer>
       </main>
-      <BottomNav />
+      <Suspense>
+        <BottomNav />
+      </Suspense>
     </>
   );
 }
