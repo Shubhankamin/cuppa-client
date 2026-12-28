@@ -171,6 +171,9 @@ Each branch is cut from `dev` once the phase before it has been merged, so it st
 
 ## 7. Phase 1: foundation
 
+**Done 2026-12-28.** Navigation already links to pages that arrive in Phases 2, 3, 5 and 7; until then
+they show the not-found page. `/home` is a placeholder and is not protected until Phase 2.
+
 No screens that need the API. One commit per row, with lint, typecheck and tests run first.
 
 | # | Work | Files |
