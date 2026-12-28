@@ -214,3 +214,15 @@ reset and password change. `/account` has the basics; Phase 7 adds profile, phon
 Later phases call `session.request(path, options)` for anything that needs a signed-in customer.
 Next.js keeps recent pages alive when hidden, so forms with secrets use `useClearOnHide`, and logging
 out loads a fresh page.
+
+## 9. Phase 3: public experience
+
+**Done 2026-12-28.** Homepage, cafés (search, area, pages), café page, plans, how it works, about, FAQ and
+refund policy.
+
+- `src/lib/catalogue.ts` loads public data on the server, cached for 60 s. It returns failures instead of
+  throwing, and barely caches them, so a page shows a retry and recovers by itself. A build works without the API.
+- Search and area live in the address. Searching runs in the browser.
+- Photos are temporary: `src/assets/photos/README.md` lists sources and how to replace them.
+- An unknown café shows a not-found page but answers 200, because the page starts streaming before the API
+  replies. Next.js adds `noindex` to it.
