@@ -10,46 +10,58 @@ import { isApiError } from "@/lib/api/errors";
  * Every customer's page shares this server's one address and so one API rate limit, which
  * the cache keeps us well inside.
  *
- * Failures are returned, not thrown: custom errors do not survive the cache. They are kept
- * for a moment only, which also leaves them out of prerendered pages, so a build made
- * while the API is down shows real data as soon as it is back.
+ * While the API is down, pages keep the last data they had for up to an hour. With none,
+ * the failure is returned, not thrown: custom errors do not survive the cache. It is kept for
+ * a moment only, which also leaves it out of prerendered pages, so a build made while the
+ * API is down shows real data as soon as it is back.
  */
 export type Loaded<T> = ({ ok: true } & Pick<ApiResponse<T>, "data" | "meta">) | { ok: false; notFound: boolean };
 
 const FRESH = { stale: 60, revalidate: 60, expire: 3600 };
+const OUTDATED = { stale: 30, revalidate: 10, expire: 3600 };
 const FAILED = { stale: 0, revalidate: 1, expire: 5 };
+const KEEP_OUTDATED_MS = 60 * 60_000;
 
 const catalogue = createCatalogue(
   // API_URL lets the server use another address than browsers do, such as a private network.
   createApiClient({ baseUrl: process.env.API_URL ?? env.apiUrl, timeoutMs: 8_000 }),
 );
 
-async function attempt<T>(request: Promise<ApiResponse<T>>): Promise<Loaded<T>> {
+/** The last good answer to each request, in this server's memory. Only cafés that exist get in. */
+const lastGood = new Map<string, { result: Loaded<unknown>; at: number }>();
+
+/** Call inside a "use cache" function: it also decides how long the result is kept. */
+async function attempt<T>(key: string, request: Promise<ApiResponse<T>>): Promise<Loaded<T>> {
   try {
     const { data, meta } = await request;
-    return { ok: true, data, meta };
+    const result = { ok: true as const, data, meta };
+    lastGood.set(key, { result, at: Date.now() });
+    cacheLife(FRESH);
+    return result;
   } catch (error) {
-    return { ok: false, notFound: isApiError(error, "NOT_FOUND") };
+    const notFound = isApiError(error, "NOT_FOUND");
+    const last = lastGood.get(key);
+    if (!notFound && last && Date.now() - last.at < KEEP_OUTDATED_MS) {
+      cacheLife(OUTDATED);
+      return last.result as Loaded<T>;
+    }
+    lastGood.delete(key);
+    cacheLife(FAILED);
+    return { ok: false, notFound };
   }
 }
 
 export async function loadCafes(filters: CafeFilters) {
   "use cache";
-  const result = await attempt(catalogue.listCafes(filters));
-  cacheLife(result.ok ? FRESH : FAILED);
-  return result;
+  return attempt(`cafes ${JSON.stringify(filters)}`, catalogue.listCafes(filters));
 }
 
 export async function loadCafe(slug: string) {
   "use cache";
-  const result = await attempt(catalogue.getCafe(slug));
-  cacheLife(result.ok ? FRESH : FAILED);
-  return result;
+  return attempt(`cafe ${slug}`, catalogue.getCafe(slug));
 }
 
 export async function loadPlans() {
   "use cache";
-  const result = await attempt(catalogue.listPlans());
-  cacheLife(result.ok ? FRESH : FAILED);
-  return result;
+  return attempt("plans", catalogue.listPlans());
 }
