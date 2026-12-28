@@ -24,7 +24,7 @@ async function emailedLink(page: string, after = 0): Promise<{ path: string; end
   return found!;
 }
 
-const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Home" });
+const home = (page: Page) => page.getByRole("heading", { level: 1, name: "Hello, Live" });
 
 test("an account from registration to password reset", async ({ page, context }) => {
   const email = `client-e2e-${Date.now()}@example.test`;
@@ -141,4 +141,19 @@ test("a membership from purchase onwards", async ({ page }) => {
   await expect(page.getByText("This membership is not refundable.")).toBeVisible();
   await payNow(page, "Pay successfully");
   await expect(page.getByRole("heading", { name: "Your next membership is waiting" })).toBeVisible();
+});
+
+test("leaving a page while its session refreshes does not log the customer out", async ({ page }) => {
+  await newCustomer(page);
+  for (let round = 0; round < 6; round++) {
+    // Leave just after a refresh goes out, then reload again while its answer is on the way.
+    const refresh = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/auth/refresh"));
+    await page.goto("/membership", { waitUntil: "commit" });
+    await refresh;
+    await page.waitForTimeout(round * 5);
+    await page.goto("/home", { waitUntil: "commit" });
+    await page.waitForTimeout(50);
+  }
+  await page.goto("/home");
+  await expect(home(page)).toBeVisible();
 });

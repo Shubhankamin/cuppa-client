@@ -62,7 +62,7 @@ test("tabs opened together refresh one at a time", async ({ context }) => {
   const api = await FakeApi.install(context, { signedIn: true });
   const pages = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
   await Promise.all(pages.map((page) => page.goto("/home")));
-  for (const page of pages) await expect(heading(page, "Home")).toBeVisible();
+  for (const page of pages) await expect(heading(page, "Hello, Asha")).toBeVisible();
   expect(api.reuseDetected).toBe(false);
 });
 
@@ -70,7 +70,7 @@ test("logging out ends every tab", async ({ page, context }) => {
   await FakeApi.install(context, { signedIn: true });
   const other = await context.newPage();
   await other.goto("/home");
-  await expect(heading(other, "Home")).toBeVisible();
+  await expect(heading(other, "Hello, Asha")).toBeVisible();
   await page.goto("/account");
   await page.getByRole("button", { name: "Log out" }).click();
   await expect(page).toHaveURL("/");
@@ -84,7 +84,7 @@ test("a café or admin account is refused, with a way out", async ({ page, conte
   await FakeApi.install(context, { signedIn: true, user: { ...customer, roles: ["MERCHANT_OWNER"] } });
   await page.goto("/home");
   await expect(page.getByRole("heading", { name: "This isn't a customer account" })).toBeVisible();
-  await expect(heading(page, "Home")).toBeHidden();
+  await expect(heading(page, "Hello, Asha")).toBeHidden();
   await page.getByRole("button", { name: "Log out and use another account" }).click();
   await expect(page.getByRole("link", { name: "Join Cuppa" })).toBeVisible();
 });
@@ -96,7 +96,7 @@ test("a rate limit is not mistaken for being logged out", async ({ page, context
   await expect(page.getByText("We couldn't check your login")).toBeVisible();
   api.refusals.clear();
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(heading(page, "Home")).toBeVisible();
+  await expect(heading(page, "Hello, Asha")).toBeVisible();
 });
 
 test("registration checks the form, shows API errors, then asks to confirm the email", async ({ page, context }) => {
