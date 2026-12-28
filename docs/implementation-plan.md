@@ -1,0 +1,197 @@
+# Implementation plan
+
+How `cuppa-client` is built. The API it uses is in [api-contract.md](api-contract.md).
+
+## 1. Pages and endpoints
+
+| Route | Rendering | Endpoints |
+| --- | --- | --- |
+| `/` | Server, cached | `GET /merchants/cafes`, `GET /memberships/plans` |
+| `/cafes` | Server, then client search | `GET /merchants/cafes` |
+| `/cafes/[slug]` | Server, cached | `GET /merchants/cafes/:slug` |
+| `/plans` | Server, cached | `GET /memberships/plans` |
+| `/how-it-works`, `/about`, `/faq`, `/refund-policy` | Static | – |
+| `/login` | Client | `POST /auth/login` |
+| `/register` | Client | `POST /auth/register` |
+| `/forgot-password` | Client | `POST /auth/password/forgot` |
+| `/reset-password?token=` | Client | `POST /auth/password/reset` |
+| `/verify-email?token=` | Client | `POST /auth/email/verify`, `/auth/email/resend` |
+| `/home` | Client, signed in | `GET /memberships/me`, `/redemptions/me`, `/payments/me`, `/notifications/unread-count` |
+| `/membership` | Client, signed in | `GET /memberships/me`, `/memberships/me/history`, `/memberships/me/credit-transactions` |
+| `/membership/[id]/refund` | Client, signed in | `GET /memberships/:id/refund-quote`, `POST /memberships/:id/refund-request` |
+| `/checkout/[planId]` | Client, signed in | `GET /memberships/plans`, `/memberships/me`, `/payments/me`; `POST /memberships/purchase`, `/payments/mock/checkout`, `/payments/verify` |
+| `/redeem` | Client, signed in | `GET /memberships/me`; `POST /redemptions/tokens`, `GET /redemptions/tokens/:id`, `DELETE /redemptions/tokens/active` |
+| `/history` | Client, signed in | `GET /redemptions/me` |
+| `/payments` | Client, signed in | `GET /payments/me` |
+| `/notifications` | Client, signed in | `GET /notifications`, `/notifications/unread-count`; `POST /notifications/:id/read`, `/notifications/read-all` |
+| `/account` | Client, signed in | `GET`/`PATCH /users/me`, `POST /users/me/phone`, `/users/me/phone/verify`, `/auth/email/resend` |
+| `/account/security` | Client, signed in | `POST /auth/change-password`, `/auth/logout`, `/auth/logout-all` |
+| `/account/notifications` | Client, signed in | `GET`/`PUT /notifications/preferences` |
+
+Mobile navigation when signed in: Home `/home`, Explore `/cafes`, Membership `/membership`,
+Account `/account`, with Redeem as the prominent centre action when
+`active.credit.remainingCredits > 0`. `/verify-email` and `/reset-password` are fixed by the
+backend's emails and cannot be renamed.
+
+## 2. Authentication
+
+- The access token lives in a module variable. It is never written to storage, a cookie, a
+  URL or a log.
+- **Start-up:** `POST /auth/refresh`, then `GET /auth/me`, then require `CUSTOMER` in `roles`. Anyone
+  else sees "This account isn't a customer account" with a sign-out button.
+- **Guests on public pages:** refresh is skipped when this browser has never signed in, because it
+  spends the login rate limit (contract §4.1). The marker is a plain yes/no flag in
+  `localStorage`, never a token. Signed-in pages always refresh.
+- **One refresh at a time:** parallel requests share one promise. Tabs share a Web Lock
+  (`navigator.locks`); the tab that wins sends the new access token to the others over a
+  `BroadcastChannel`, and a waiting tab uses it instead of refreshing again.
+- **On 401:** refresh once, retry once, then go to `/login?next=…` (`next` must be a path on this
+  site). Not applied to login, refresh or change-password.
+- **On 429 or a network failure during refresh:** keep the session state unknown and offer a
+  retry. Only a 401 or 403 from refresh means signed out.
+- **Sign-out** clears the token and the query cache, and tells the other tabs.
+- Link tokens are removed from the address bar as soon as they are read.
+- Route protection is client-side: the Next.js server cannot see the API's cookie. The API is
+  what enforces access.
+
+## 3. Buying a membership
+
+```
+plan → review → pay → verify → result
+```
+
+1. **Before anything is created:** the email must be verified, and there must be no `scheduled`
+   membership. An `active` one is fine: say that the new one will be queued.
+2. **Continue** creates a UUID and calls `POST /memberships/purchase`. The key is kept for this
+   attempt, so a double click, a retry or a reload returns the same order.
+3. **Review** shows plan, price, credits, validity, the redemption rules and the exact
+   `refundPolicy.terms`. The customer must tick that they have read them.
+4. **Pay** goes through `PaymentGateway.openCheckout(checkout): Promise<CheckoutResult>`. The
+   mock adapter calls `/payments/mock/checkout`; Razorpay or Cashfree become other adapters,
+   picked by `checkout.provider`.
+5. **Verify** with `POST /payments/verify`. Only its answer decides what is shown:
+
+| Outcome | Screen |
+| --- | --- |
+| `activated` | Membership is active, with credits and end date from the API |
+| `scheduled` | Queued, starts on `subscription.startsAt` |
+| `auto_refunded` | Nothing bought; full refund started |
+| `already_paid` | Load the current membership and show it |
+| `failed` | Not paid; pay again on the same order |
+| `pending` | "Confirming your payment": poll `/memberships/me` and `/payments/me` every 4 s for 2 minutes, then explain that it will finish on its own and link to payments |
+
+A new key is made only for a new attempt: a different plan, or after a finished purchase.
+The key is an identifier, not a credential, so it may sit in `sessionStorage` to survive a reload.
+
+**Membership states:** `PENDING_PAYMENT` → `ACTIVE` or `SCHEDULED` → `EXPIRED`, with
+`PAYMENT_FAILED`, `CANCELLED` (unpaid for 24 hours, or auto-refunded) and `REFUNDED` as other ends.
+
+**Refund:** quote → reason → `REQUESTED` → `REJECTED` (with `reviewNote`), or
+`PENDING` → `PROCESSED`. `FAILED` is shown as "still being processed", since an admin retries it.
+The quoted amount is labelled an estimate until approval.
+
+## 4. QR code
+
+```
+idle → issuing → showing ─ CONSUMED → success
+         │          ├───── EXPIRED  → offer a new code
+         │          └───── REVOKED  → "replaced on another screen", offer a new code
+         └─ refused (no membership, no credits, daily limit)
+```
+
+- Issuing is a mutation guarded against running twice. There is no automatic re-issue: a new
+  code is always a tap, so two open screens cannot keep revoking each other.
+- The token is held in component state only: not in the query cache, storage, logs, URLs or
+  analytics. It is cleared on every exit from "showing".
+- Poll `GET /redemptions/tokens/:id` every 3 s. The next poll is scheduled only after the last
+  one answers, so polls never overlap. It pauses while the page is hidden and checks at once
+  when it returns.
+- The countdown is display only and uses `ttlSeconds` from when the response arrived, so a wrong phone
+  clock does not matter. At zero the code is hidden and one last poll decides between
+  `CONSUMED` and `EXPIRED`.
+- Polling stops on any final status, on unmount and on navigation. Cancelling
+  (`DELETE /redemptions/tokens/active`) is a button, not automatic on leaving: it cancels whichever
+  code is current, which may belong to another tab or be under the scanner.
+- After success, reload memberships, redemptions, credit history and notifications.
+
+## 5. Architecture
+
+- **Next.js 16.5** with Cache Components and Partial Prefetching, as the project is already set up.
+  Public data uses `'use cache'` with `cacheLife` matching the API (60 s, 300 s for categories).
+  Reads of `params` or `searchParams` sit inside `<Suspense>`.
+- Server caching also matters for limits: every server-side request comes from one IP and shares
+  the API's 120 requests a minute.
+- **An unreachable API must not break the build or a page:** catalogue sections show an error state.
+- **Signed-in data** is fetched in the browser with TanStack Query. Query keys live in one file.
+- **Runtime checks:** Zod validates forms and environment variables. API responses are typed, not
+  re-validated.
+- `src/lib/api` has no React or Next.js imports, so the later mobile app can reuse it.
+
+```
+src/
+  app/
+    (marketing)/  (auth)/  (customer)/
+    layout.tsx  globals.css  sitemap.ts  robots.ts
+  components/
+    ui/  navigation/  forms/  marketing/  cafes/  membership/
+    dashboard/  redemption/  history/  notifications/  account/
+  hooks/
+  lib/
+    api/         client, errors, one file per API area
+    auth/        token store, refresh coordination, session provider
+    payments/    gateway interface and mock adapter
+    query/       query client and keys
+    formatters/  money, dates
+    utils/
+  types/         API types from api-contract.md
+  schemas/       form schemas
+  config/        env, site, business-rule copy
+tests/
+  unit/  e2e/
+```
+
+Folders are created when they get their first file.
+
+## 6. Branches
+
+`master` ← `dev` ← one branch per phase. The repository has `master`, not `main`.
+
+| Phase | Branch |
+| --- | --- |
+| 1 Foundation | `phase-1-foundation` |
+| 2 Authentication | `phase-2-authentication` |
+| 3 Public experience | `phase-3-public-experience` |
+| 4 Membership purchase | `phase-4-membership-purchase` |
+| 5 Dashboard | `phase-5-customer-dashboard` |
+| 6 QR redemption | `phase-6-qr-redemption` |
+| 7 Account and support | `phase-7-account-support` |
+| 8 Hardening | `phase-8-production-hardening` |
+
+Each branch is cut from `dev` once the phase before it has been merged, so it starts with that work.
+
+## 7. Phase 1: foundation
+
+No screens that need the API. One commit per row, with lint, typecheck and tests run first.
+
+| # | Work | Files |
+| --- | --- | --- |
+| 1 | Contract and plan | `docs/*` |
+| 2 | Test tools: Vitest 5, Testing Library, jsdom 27 (31 needs a newer Node than the installed 22.18), Playwright; `typecheck` and `test` scripts | `package.json`, `vitest.config.mts`, `playwright.config.ts` |
+| 3 | Environment and site config | `.env.example`, `.gitignore` (allow the example), `src/config/*` |
+| 4 | Design tokens and fonts: Cuppa palette, Manrope and Inter, light theme only | `globals.css`, `app/layout.tsx` |
+| 5 | shadcn/ui set to the tokens; button, input, label, card, badge, dialog, skeleton, toast | `components.json`, `src/components/ui/*` |
+| 6 | Money and date formatters, with tests | `src/lib/formatters/*` |
+| 7 | API types, error class and client, with tests: envelope, errors, timeouts, network failure | `src/types/*`, `src/lib/api/*` |
+| 8 | Query client, providers and keys | `src/lib/query/*`, `src/app/providers.tsx` |
+| 9 | Shared empty, error, loading and pagination components | `src/components/*` |
+| 10 | Layouts: public header and footer; signed-in header and mobile bottom navigation | `src/components/navigation/*`, route-group layouts |
+| 11 | Replace the starter page and assets with a placeholder home page; not-found and error pages | `src/app/*`, `public/*` |
+| 12 | Browser smoke test at phone, tablet and desktop widths | `tests/e2e/*` |
+
+**Done when** lint, typecheck, unit tests, build and the smoke test pass, and `dev` has the merge.
+
+**Contrast:** Caramel `#C18B5A` on Cream or White is too light for body text (2.6:1 and 2.9:1; body text needs 4.5:1), so it is
+used for accents and large shapes; text uses Espresso or Coffee.
+
+**Dependencies added:** `@tanstack/react-query`, `zod`, `lucide-react`, and what shadcn/ui needs. React Hook
+Form arrives in Phase 2 and a QR renderer in Phase 6. Recharts is left out: no screen needs a chart.
