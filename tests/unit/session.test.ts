@@ -81,6 +81,7 @@ function createBrowser(api: FakeApi) {
           queue = run.catch(() => {});
           return run;
         },
+        guardRefresh: (task) => task(),
         openChannel: (onMessage) => {
           receivers.add(onMessage);
           return {

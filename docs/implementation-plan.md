@@ -244,3 +244,15 @@ refund policy.
 - A repeated key can return an order that is `PENDING` (wait, do not charge) or `CANCELLED` (start a new one).
 - Pending polls `/payments/me` only: it holds both the payment and the membership status.
 - `pending` and `auto_refunded` are tested with a fake API; the rest also against the real backend.
+
+## 11. Phase 5: dashboard
+
+**Done 2026-12-28.** `/home` and `/membership`. Balances, dates and statuses come from the API as they are.
+
+- `src/hooks/use-memberships.ts` holds the current membership for every page, and decides whether navigation
+  offers Redeem (an active membership with credits).
+- `src/components/paged-list.tsx` is the list to use for anything the API pages through.
+- **Fixed on the way:** reloading while a refresh was in flight logged the customer out (contract, gap 2). The
+  refresh now outlives its page (`keepalive`), and the next page waits up to 2 s for one that was cut off
+  (`src/lib/auth/browser-platform.ts`). A network slower than that can still lose the session, so the
+  backend change is still worth making.

@@ -286,7 +286,7 @@ Nothing here blocks Phase 1 to 3. "Workaround" is what the client does unless th
 | # | Gap | Effect | Workaround | Backend change that would fix it |
 | --- | --- | --- | --- | --- |
 | 1 | Refresh shares the login limiter | Customers on café Wi-Fi can be locked out of signing in | Skip refresh on public pages for visitors who never signed in | A separate, higher limit for `/auth/refresh` |
-| 2 | No grace period on refresh reuse | A page closed mid-refresh can sign the customer out | One refresh at a time; none can cover a lost response | Accept the last token again for about 10 s |
+| 2 | No grace period on refresh reuse | A page closed mid-refresh can sign the customer out | One refresh at a time; it outlives its page, and the next page waits up to 2 s for it | Accept the last token again for about 10 s |
 | 3 | One refresh cookie for all three web apps | Signing in to an admin app replaces the customer session | Role check with a clear message; separate browser profiles in development | A cookie name per app |
 | 4 | No café photos, only `logoUrl` | Café pages cannot be photography-led with real pictures | Logo, or the café name set in type. Never a stock photo presented as the café | `coverImageUrl` or an image list on the café |
 | 5 | No "featured" flag | Homepage cafés are the first alphabetically | Title the section "Cafés on Cuppa", not "Featured" | `isFeatured` and a sort order |

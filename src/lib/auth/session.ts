@@ -26,6 +26,8 @@ type Message = { type: "session"; token: Token; user: User } | { type: "signed-o
 export interface SessionPlatform {
   /** Runs `task` while no other tab of this site is inside the same lock. */
   exclusive<T>(task: () => Promise<T>): Promise<T>;
+  /** Runs a refresh, first waiting out one that was cut off when its page closed. */
+  guardRefresh<T>(task: () => Promise<T>): Promise<T>;
   openChannel(onMessage: (message: unknown) => void): { post(message: unknown): void; close(): void };
   /** Remembers only whether this browser has a session, never anything about it. */
   hint: { get(): boolean; set(value: boolean): void };
@@ -168,7 +170,11 @@ export class Session {
       await this.#platform.exclusive(async () => {
         // While this tab waited for the lock, another may have refreshed and shared the result.
         if (this.#token && this.#token !== before) return;
-        const { data } = await this.#api.request<AccessToken>("/auth/refresh", { method: "POST" });
+        // The reply carries the next cookie. If it were lost with a closed page, the old cookie
+        // would count as reuse and log the customer out everywhere.
+        const { data } = await this.#platform.guardRefresh(() =>
+          this.#api.request<AccessToken>("/auth/refresh", { method: "POST", keepalive: true }),
+        );
         const token = toToken(data);
         // Asking who this is every time keeps roles and email status current, and notices when
         // signing in to another Cuppa app in this browser replaced the shared cookie.

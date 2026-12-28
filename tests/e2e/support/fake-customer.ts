@@ -1,9 +1,12 @@
 import type {
+  AppNotification,
+  CreditTransaction,
   Membership,
   Payment,
   PaymentVerification,
   Plan,
   Purchase,
+  Redemption,
 } from "../../../src/types/api";
 
 export interface FakeRequest {
@@ -58,6 +61,34 @@ export function membership(overrides: Partial<Membership> = {}): Membership {
   };
 }
 
+export function redemption(n: number, overrides: Partial<Redemption> = {}): Redemption {
+  return {
+    id: `r-${n}`,
+    status: "COMPLETED",
+    creditsUsed: 1,
+    redeemedAt: fromNow(-n),
+    reversedAt: null,
+    cafe: { name: "Kaapi Lane", slug: "kaapi-lane" },
+    branch: { name: "Indiranagar", locality: "Indiranagar" },
+    beverage: { name: `Filter Kaapi ${n}` },
+    ...overrides,
+  };
+}
+
+export function notification(n: number, overrides: Partial<AppNotification> = {}): AppNotification {
+  return {
+    id: `n-${n}`,
+    category: "MEMBERSHIP",
+    type: "MEMBERSHIP_ACTIVATED",
+    title: `Update ${n}`,
+    body: `The body of update ${n}.`,
+    data: null,
+    readAt: null,
+    createdAt: fromNow(-n),
+    ...overrides,
+  };
+}
+
 export const TERMS = "7-day First Membership Guarantee: ask within 7 days for a refund of unused credits.";
 
 const page = (items: unknown[], query: URLSearchParams): FakeAnswer => {
@@ -74,6 +105,10 @@ export class FakeCustomer {
   active: Membership | null = null;
   scheduled: Membership | null = null;
   payments: Payment[] = [];
+  history: Membership[] = [];
+  credits: CreditTransaction[] = [];
+  redemptions: Redemption[] = [];
+  notifications: AppNotification[] = [];
   /** What the provider says next; the real mock gateway cannot answer "pending". */
   nextOutcome: "pending" | null = null;
   readonly #orders = new Map<string, Purchase>();
@@ -91,6 +126,17 @@ export class FakeCustomer {
         return { data: { active: this.active, scheduled: this.scheduled } };
       case "GET /payments/me":
         return page(this.payments, query);
+      case "GET /memberships/me/history":
+        return page(this.history, query);
+      case "GET /memberships/me/credit-transactions":
+        return page(this.credits, query);
+      case "GET /redemptions/me":
+        return page(this.redemptions, query);
+      case "GET /notifications":
+        return page(
+          this.notifications.filter((item) => query.get("unread") !== "true" || !item.readAt),
+          query,
+        );
       case "POST /memberships/purchase":
         return this.#purchase(headers["idempotency-key"]);
       case "POST /payments/mock/checkout": {

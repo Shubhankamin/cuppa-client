@@ -11,6 +11,8 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Lets the request finish, and its cookies be stored, even if the page closes meanwhile. */
+  keepalive?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -34,7 +36,7 @@ export type ApiClient = ReturnType<typeof createApiClient>;
  */
 export function createApiClient({ baseUrl, timeoutMs: defaultTimeoutMs = 15_000 }: ApiClientOptions) {
   async function request<T>(path: `/${string}`, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    const { method = "GET", query, body, headers, signal, timeoutMs = defaultTimeoutMs } = options;
+    const { method = "GET", query, body, headers, signal, timeoutMs = defaultTimeoutMs, keepalive } = options;
     const timeout = AbortSignal.timeout(timeoutMs);
 
     let status: number;
@@ -51,6 +53,7 @@ export function createApiClient({ baseUrl, timeoutMs: defaultTimeoutMs = 15_000 
         body: body === undefined ? undefined : JSON.stringify(body),
         // The refresh cookie exists only on /auth, so no other call needs credentials.
         credentials: path.startsWith("/auth/") ? "include" : "omit",
+        keepalive,
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       status = response.status;
