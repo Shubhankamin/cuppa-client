@@ -32,6 +32,20 @@ depends on it. Port 3000 is fixed for the same reason, and because emailed links
 | `npm test` · `npm run test:watch` | Unit tests |
 | `npm run test:e2e` | Browser tests at phone, tablet and desktop widths. Run `npm run build` first; the first time also `npx playwright install chromium` |
 
+## Tests against the real backend
+
+`tests/e2e/live.spec.ts` is skipped unless `E2E_LIVE_API_LOG` is set. It creates accounts, so use only a
+disposable database: set up `cuppa-backend/docs/demo-data.md`, then start that API with
+`ENV_FILE=.env.local`, `CORS_ORIGINS` including `http://localhost:3100`, a high `AUTH_RATE_LIMIT_MAX`
+(each run makes many login requests), and its output saved to a file:
+
+```bash
+npm run build
+E2E_LIVE_API_LOG=/path/to/api.log npm run test:e2e -- live
+```
+
+The log is where the backend writes emails in development, including confirmation and reset links.
+
 ## Branches
 
 `master` ← `dev` ← one branch per phase, merged into `dev` when the phase is done.
