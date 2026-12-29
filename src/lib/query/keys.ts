@@ -8,6 +8,7 @@ type Page = { page: number; limit?: number };
 export const queryKeys = {
   cafes: {
     all: ["cafes"],
+    everything: ["cafes", "everything"],
     list: (filters: { search?: string; locality?: string } & Page) => ["cafes", "list", filters],
   },
   plans: ["plans"],
