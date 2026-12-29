@@ -291,7 +291,7 @@ Nothing here blocks Phase 1 to 3. "Workaround" is what the client does unless th
 | 3 | One refresh cookie for all three web apps | Signing in to an admin app replaces the customer session | Role check with a clear message; separate browser profiles in development | A cookie name per app |
 | 4 | No café photos, only `logoUrl` | Café pages cannot be photography-led with real pictures | Logo, or the café name set in type. Never a stock photo presented as the café | `coverImageUrl` or an image list on the café |
 | 5 | No "featured" flag | Homepage cafés are the first alphabetically | Title the section "Cafés on Cuppa", not "Featured" | `isFeatured` and a sort order |
-| 6 | No list of localities; no filter by category, open now or distance | Explore has only search and an exact locality | One search box covering café and locality; category filter inside a café's menu only | `GET /merchants/localities`, and more filters |
+| 6 | No list of localities; no filter by category, open now or distance | The API cannot sort by distance | One search box covering café and locality; distances worked out in the browser over the full list; category filter inside a café's menu only | `GET /merchants/localities`, and location search ([change request](backend-change-request-places.md), 4) |
 | 7 | Refund terms are not on `/memberships/plans` | Exact terms exist only after `POST /memberships/purchase` | Explain the published policy on plan pages; show the exact `refundPolicy.terms` at the review step, before payment | A public refund-policy field |
 | 8 | Plans have no features or eligibility fields | Comparison shows name, description, price, credits and validity only | Show only those | Fields on the plan, if wanted |
 | 9 | Daily limits and refund window are settings with no public endpoint | Public copy ("2 a day, 1 per café, 7 days") goes stale if an admin changes them | Keep the copy in one config file; use `maxPerDay` from the token where present | Public read-only settings endpoint |
@@ -300,3 +300,4 @@ Nothing here blocks Phase 1 to 3. "Workaround" is what the client does unless th
 | 12 | The mock gateway cannot produce `pending` | Cannot be tested end to end | Test with a stubbed network response | `outcome: "pending"` on mock checkout |
 | 13 | A queued membership and a reused key are both `CONFLICT` | Cannot be told apart by `code` | Check `/memberships/me` before checkout | A distinct code, e.g. `MEMBERSHIP_ALREADY_QUEUED` |
 | 14 | No email change, avatar upload, session list or account deletion | Not offered | Leave out | New endpoints, if wanted |
+| 15 | No Google Place ID or rating on a branch | Google ratings cannot be shown | None: never match by name | [Change request](backend-change-request-places.md), 2 and 3 |

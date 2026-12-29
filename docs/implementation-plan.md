@@ -302,5 +302,25 @@ refund policy.
    login limit of 20 per 15 minutes. A short grace period for a repeated refresh (gap 2) comes next.
 3. **Photos:** replace the temporary ones (`src/assets/photos/README.md`).
 4. **Copy:** have the refund policy and FAQ approved. There are no privacy or terms-of-service pages yet.
-5. **Live checks still to do:** a code scanned by café staff (`E2E_LIVE_PASSWORD`), and a refund approved
+5. **Branch coordinates:** staging has none, so no café there shows a distance
+   ([change request](backend-change-request-places.md), 1).
+6. **Live checks still to do:** a code scanned by café staff (`E2E_LIVE_PASSWORD`), and a refund approved
    and rejected by an admin.
+
+## 15. Nearby cafés
+
+**Location done 2026-12-29. Google ratings are waiting for the backend** ([change request](backend-change-request-places.md)).
+
+| Piece | File |
+| --- | --- |
+| Asking for the position, and every way it can fail | `src/hooks/use-current-location.ts` |
+| Distance, radius and sorting | `src/lib/nearby.ts` |
+| The nearby list | `src/components/cafes/nearby-cafes.tsx` |
+
+- The browser asks for permission only when "Use my location" is pressed. The position stays in the page's memory:
+  it is not stored, logged, put in the address or sent to any server. A reload forgets it.
+- The API decides which cafés take part. Each is measured to its closest `ACTIVE` branch, in a straight line.
+- Cafés with an open branch without coordinates are listed under "Distance unknown".
+- Choosing an area is the manual alternative. It filters by locality and shows no distances, because the API gives no
+  position for an area.
+- `Permissions-Policy` in `next.config.ts` must keep `geolocation=(self)`, or browsers block the request.
