@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/feedback/error-state";
 import { Pagination } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useCurrentLocation } from "@/hooks/use-current-location";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { catalogue } from "@/lib/api";
 import { CAFES_PER_PAGE } from "@/lib/cafes";
@@ -17,6 +18,11 @@ import { cn } from "@/lib/utils";
 import type { CafeSummary, PageMeta } from "@/types/api";
 import { CafeGrid } from "./cafe-card";
 import { CafeGridSkeleton } from "./cafe-grid-skeleton";
+import { LocationButton, LocationProblemNote } from "./location-button";
+import { NearbyCafes } from "./nearby-cafes";
+
+/** Not an area: shown while the list is sorted by distance. */
+const NEAR_ME = "__near-me";
 
 interface Filters {
   search: string;
@@ -50,6 +56,9 @@ export function CafeExplorer({
     locality: params.get("locality") ?? "",
     page: Math.max(1, Math.trunc(Number(params.get("page"))) || 1),
   };
+  const location = useCurrentLocation();
+  // Going back to a link with an area shows that area.
+  const near = filters.locality ? null : location.position;
   const isFirstPage = !filters.search && !filters.locality && filters.page === 1;
 
   const cafes = useQuery({
@@ -58,50 +67,93 @@ export function CafeExplorer({
     initialData: isFirstPage && initial ? { ...initial, status: 200 } : undefined,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+    enabled: !near,
   });
 
   return (
     <>
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end">
-        <SearchBox filters={filters} />
-        {localities.length > 0 && <LocalitySelect filters={filters} localities={localities} />}
-      </div>
-
-      <p aria-live="polite" className="sr-only">
-        {cafes.data?.meta && `${cafes.data.meta.total} cafés found`}
-      </p>
-
-      {cafes.isPending ? (
-        <CafeGridSkeleton />
-      ) : cafes.isError ? (
-        <ErrorState error={cafes.error} title="We couldn't load cafés" onRetry={() => void cafes.refetch()} />
-      ) : cafes.data.data.length === 0 ? (
-        <EmptyState
-          icon={Coffee}
-          title={isFirstPage ? "Cafés are on their way" : "No cafés match"}
-          description={isFirstPage ? "There are no cafés on Cuppa yet." : "Try another name or area."}
-          action={
-            !isFirstPage && (
-              <Button variant="outline" onClick={() => writeFilters({ search: "", locality: "", page: 1 }, "push")}>
-                Show all cafés
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <div className={cn("transition-opacity", cafes.isPlaceholderData && "opacity-60")}>
-          <CafeGrid cafes={cafes.data.data} />
-          {cafes.data.meta && (
-            <Pagination
-              meta={cafes.data.meta}
-              disabled={cafes.isPlaceholderData}
-              onPageChange={(page) => {
-                writeFilters({ ...filters, page }, "push");
-                window.scrollTo({ top: 0 });
+      <div className="mb-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end">
+          <SearchBox filters={filters} />
+          {(localities.length > 0 || near) && (
+            <LocalitySelect
+              filters={filters}
+              localities={localities}
+              isNear={near !== null}
+              onSelect={(locality) => {
+                location.clear();
+                writeFilters({ ...filters, locality, page: 1 }, "push");
               }}
             />
           )}
+          <LocationButton
+            isNear={near !== null}
+            isLocating={location.locating}
+            onLocate={() =>
+              location.locate({
+                fresh: near !== null,
+                // Until then the chosen area stays, in case there is no answer.
+                onFound: () => {
+                  const params = new URLSearchParams(window.location.search);
+                  if (params.has("locality") || params.has("page")) {
+                    writeFilters({ search: params.get("search") ?? "", locality: "", page: 1 }, "push");
+                  }
+                },
+              })
+            }
+          />
         </div>
+        {location.problem && <LocationProblemNote problem={location.problem} isNear={near !== null} />}
+      </div>
+
+      {near ? (
+        <NearbyCafes
+          position={near}
+          search={filters.search}
+          onShowAll={() => {
+            location.clear();
+            writeFilters({ search: "", locality: "", page: 1 }, "push");
+          }}
+        />
+      ) : (
+        <>
+          <p aria-live="polite" className="sr-only">
+            {cafes.data?.meta && `${cafes.data.meta.total} cafés found`}
+          </p>
+
+          {cafes.isPending ? (
+            <CafeGridSkeleton />
+          ) : cafes.isError ? (
+            <ErrorState error={cafes.error} title="We couldn't load cafés" onRetry={() => void cafes.refetch()} />
+          ) : cafes.data.data.length === 0 ? (
+            <EmptyState
+              icon={Coffee}
+              title={isFirstPage ? "Cafés are on their way" : "No cafés match"}
+              description={isFirstPage ? "There are no cafés on Cuppa yet." : "Try another name or area."}
+              action={
+                !isFirstPage && (
+                  <Button variant="outline" onClick={() => writeFilters({ search: "", locality: "", page: 1 }, "push")}>
+                    Show all cafés
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className={cn("transition-opacity", cafes.isPlaceholderData && "opacity-60")}>
+              <CafeGrid cafes={cafes.data.data} />
+              {cafes.data.meta && (
+                <Pagination
+                  meta={cafes.data.meta}
+                  disabled={cafes.isPlaceholderData}
+                  onPageChange={(page) => {
+                    writeFilters({ ...filters, page }, "push");
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </>
       )}
     </>
   );
@@ -150,19 +202,30 @@ function SearchBox({ filters }: { filters: Filters }) {
   );
 }
 
-function LocalitySelect({ filters, localities }: { filters: Filters; localities: string[] }) {
+function LocalitySelect({
+  filters,
+  localities,
+  isNear,
+  onSelect,
+}: {
+  filters: Filters;
+  localities: string[];
+  isNear: boolean;
+  onSelect: (locality: string) => void;
+}) {
   const id = useId();
   return (
-    <div className="sm:w-56">
+    <div className="md:w-56">
       <label htmlFor={id} className="mb-2 block text-sm font-medium">
         Area
       </label>
       <select
         id={id}
-        value={filters.locality}
-        onChange={(event) => writeFilters({ ...filters, locality: event.target.value, page: 1 }, "push")}
+        value={isNear ? NEAR_ME : filters.locality}
+        onChange={(event) => onSelect(event.target.value)}
         className="h-11 w-full rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
       >
+        {isNear && <option value={NEAR_ME}>Near me</option>}
         <option value="">All areas</option>
         {/* A shared link may name an area that is not in the list. */}
         {filters.locality && !localities.includes(filters.locality) && <option>{filters.locality}</option>}

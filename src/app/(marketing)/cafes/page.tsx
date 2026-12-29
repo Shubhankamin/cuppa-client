@@ -9,14 +9,14 @@ import { loadCafes } from "@/lib/catalogue";
 
 export const metadata: Metadata = {
   title: "Cafés",
-  description: "Independent cafés where you can use your Cuppa membership. Search by name or area.",
+  description: "Independent cafés where you can use your Cuppa membership. Find the ones near you, or search by name or area.",
   alternates: { canonical: "/cafes" },
 };
 
 export default function CafesPage() {
   return (
     <Container className="pb-20">
-      <PageHeading title="Find your café">Use your credits at any of these independent cafés.</PageHeading>
+      <PageHeading title="Find your next favourite coffee.">Use your credits at any of these independent cafés.</PageHeading>
       <Suspense fallback={<CafeGridSkeleton />}>
         <Explorer />
       </Suspense>
